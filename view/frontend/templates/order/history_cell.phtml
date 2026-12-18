@@ -1,0 +1,30 @@
+<?php
+/**
+ * Copyright © Mage2Expert. All rights reserved.
+ *
+ * "Edit Order" cell in the Hyvä My Orders table
+ */
+declare(strict_types=1);
+
+use Magento\Framework\Escaper;
+use Mage2Expert\OrderEditor\Block\Order\EditLink;
+
+/** @var EditLink $block */
+/** @var Escaper $escaper */
+
+if (!$block->isFeatureOn()) {
+    return;
+}
+?>
+<td class="p-2 m2e-oe-edit">
+    <?php if ($block->canEdit()): ?>
+        <a class="inline-block text-sm underline m2e-oe-edit-link" href="<?= $escaper->escapeUrl($block->getEditUrl()) ?>">
+            <?= $escaper->escapeHtml($block->isEditing() ? __('Continue Editing') : $block->getLabel()) ?>
+        </a>
+        <?php if (!$block->isEditing() && $text = $block->getTimeLeftText()): ?>
+            <small class="block text-xs text-gray-500 m2e-oe-time-left"><?= $escaper->escapeHtml($text) ?></small>
+        <?php endif; ?>
+    <?php else: ?>
+        <span class="text-gray-400" aria-hidden="true">&mdash;</span>
+    <?php endif; ?>
+</td>

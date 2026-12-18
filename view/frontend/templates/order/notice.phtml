@@ -1,0 +1,57 @@
+<?php
+/**
+ * Copyright © Mage2Expert. All rights reserved.
+ *
+ * "Your order was edited" notice on the Hyvä order page
+ */
+declare(strict_types=1);
+
+use Magento\Framework\Escaper;
+use Mage2Expert\OrderEditor\Block\Order\EditNotice;
+
+/** @var EditNotice $block */
+/** @var Escaper $escaper */
+
+if (!$block->isEdited()) {
+    return;
+}
+$comment = $block->getComment();
+$money = $block->getMoneyMessage();
+if ($comment === '' && $money === '' && !$block->showHistory()) {
+    return;
+}
+?>
+<div class="message info m2e-oe-notice mb-6 p-4 rounded-md border border-blue-300 bg-blue-50 text-sm">
+    <div>
+        <?php if ($comment !== ''): ?><p><?= $escaper->escapeHtml($comment) ?></p><?php endif; ?>
+        <?php if ($money !== ''): ?><p><strong><?= $escaper->escapeHtml($money) ?></strong></p><?php endif; ?>
+        <?php if ($block->showHistory()): ?>
+            <details class="m2e-oe-history mt-2">
+                <summary class="cursor-pointer font-medium"><?= $escaper->escapeHtml(__('Change history')) ?></summary>
+                <?php foreach ($block->getEntries() as $entry): ?>
+                    <div class="m2e-oe-history-entry mt-2">
+                        <strong>
+                            <?= $escaper->escapeHtml($block->formatDateTime((string) $entry->getCreatedAt())) ?>
+                            </strong>
+                        <ul class="list-disc ml-5">
+                            <?php foreach ($entry->getChangeList() as $change): ?>
+                                <?php
+                                if ($change['section'] === 'totals'
+                                    && $change['label'] !== (string) __('Grand total')
+                                ) {
+                                    continue;
+                                }
+                                ?>
+                                <li>
+                                    <?php $before = $change['old'] === '' ? '' : $change['old'] . ' → '; ?>
+                                    <?= $escaper->escapeHtml($change['label']) ?>: <?= $escaper->escapeHtml($before) ?>
+                                    <?= $escaper->escapeHtml($change['new']) ?>
+                                    </li>
+                            <?php endforeach; ?>
+                        </ul>
+                    </div>
+                <?php endforeach; ?>
+            </details>
+        <?php endif; ?>
+    </div>
+</div>

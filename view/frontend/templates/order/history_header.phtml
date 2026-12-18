@@ -1,0 +1,19 @@
+<?php
+/**
+ * Copyright © Mage2Expert. All rights reserved.
+ *
+ * "Edit" column header in the Hyvä My Orders table
+ */
+declare(strict_types=1);
+
+use Magento\Framework\Escaper;
+use Mage2Expert\OrderEditor\Block\Order\EditLink;
+
+/** @var EditLink $block */
+/** @var Escaper $escaper */
+
+if (!$block->isFeatureOn()) {
+    return;
+}
+?>
+<th class="p-2 text-sm text-left m2e-oe-edit"><?= $escaper->escapeHtml(__('Edit')) ?></th>

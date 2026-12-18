@@ -1,0 +1,50 @@
+@source "../templates";
+@source "../layout";
+/**
+ * Copyright © Mage2Expert. All rights reserved.
+ *
+ * Mage2Expert Order Editor on Hyvä: removed item rows and the product option fields rendered by the base module
+ */
+.m2e-oe-edit .m2e-oe-row-removed td {
+    opacity: .5;
+    text-decoration: line-through;
+}
+
+.m2e-oe-edit .m2e-oe-row-removed td:last-child {
+    opacity: 1;
+    text-decoration: none;
+}
+
+.m2e-oe-edit .m2e-oe-options {
+    margin-top: .5rem;
+    padding: .5rem;
+    border: 1px dashed #d1d5db;
+    border-radius: .375rem;
+}
+
+.m2e-oe-edit .m2e-oe-option {
+    margin-bottom: .5rem;
+}
+
+.m2e-oe-edit .m2e-oe-option label {
+    display: block;
+    font-size: .875rem;
+    font-weight: 600;
+}
+
+.m2e-oe-edit .m2e-oe-option select,
+.m2e-oe-edit .m2e-oe-option input[type="text"],
+.m2e-oe-edit .m2e-oe-option input[type="number"] {
+    max-width: 100%;
+    border: 1px solid #d1d5db;
+    border-radius: .375rem;
+    padding: .375rem .5rem;
+}
+
+.m2e-oe-edit .m2e-oe-required {
+    color: #dc2626;
+}
+
+.m2e-oe-edit .m2e-oe-dialog::backdrop {
+    background: rgb(0 0 0 / .5);
+}

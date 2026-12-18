@@ -1,0 +1,26 @@
+<?php
+/**
+ * Copyright © Mage2Expert. All rights reserved.
+ *
+ * "Edit Order" button next to Reorder / Print Order on the Hyvä order page
+ */
+declare(strict_types=1);
+
+use Magento\Framework\Escaper;
+use Mage2Expert\OrderEditor\Block\Order\EditLink;
+
+/** @var EditLink $block */
+/** @var Escaper $escaper */
+
+if (!$block->canEdit()) {
+    return;
+}
+?>
+<span class="inline-flex flex-col items-center md:items-start">
+    <a class="btn btn-primary m2e-oe-edit-button" href="<?= $escaper->escapeUrl($block->getEditUrl()) ?>">
+        <span><?= $escaper->escapeHtml($block->isEditing() ? __('Continue Editing') : $block->getLabel()) ?></span>
+    </a>
+    <?php if (!$block->isEditing() && $text = $block->getTimeLeftText()): ?>
+        <span class="mt-1 text-xs text-gray-500 m2e-oe-time-left"><?= $escaper->escapeHtml($text) ?></span>
+    <?php endif; ?>
+</span>

@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * Copyright © Mage2Expert. All rights reserved.
+ */
+-->
+<page xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:noNamespaceSchemaLocation="urn:magento:framework:View/Layout/etc/page_configuration.xsd">
+    <head>
+        <!-- Luma stylesheet; the Hyvä templates are styled with Tailwind -->
+        <remove src="Mage2Expert_OrderEditor::css/order-edit.css"/>
+    </head>
+    <body>
+        <!-- Hyvä renders the order buttons from "sales.order.buttons" (Luma: "sales.order.info.buttons") -->
+        <referenceBlock name="mage2expert.ordereditor.view.button" remove="true"/>
+        <referenceBlock name="sales.order.buttons">
+            <block class="Mage2Expert\OrderEditor\Block\Order\EditLink" name="mage2expert.ordereditor.hyva.view.button"
+                   template="Mage2Expert_OrderEditor::order/view_button.phtml" cacheable="false">
+                <arguments>
+                    <argument name="placement" xsi:type="string">view</argument>
+                </arguments>
+            </block>
+        </referenceBlock>
+    </body>
+</page>

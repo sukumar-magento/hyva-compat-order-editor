@@ -1,0 +1,796 @@
+<?php
+/**
+ * Copyright © Mage2Expert. All rights reserved.
+ *
+ * Hyvä version of the customer "Edit Order" page: Tailwind markup and plain JavaScript in place of the
+ * Luma RequireJS widget (Mage2Expert_OrderEditor/js/order-edit). Field names, endpoints and payload are the
+ * base module's; all checks and calculations stay on the server.
+ */
+declare(strict_types=1);
+
+use Hyva\Theme\ViewModel\HyvaCsp;
+use Magento\Framework\Escaper;
+use Mage2Expert\OrderEditor\Block\Order\Edit;
+
+/** @var Edit $block */
+/** @var Escaper $escaper */
+/** @var HyvaCsp $hyvaCsp */
+
+$order = $block->getOrder();
+$canQty = $block->allows('allow_qty');
+$canRemove = $block->allows('allow_remove');
+$addresses = [];
+if ($block->allows('allow_shipping_address') && !$order->getIsVirtual() && $order->getShippingAddress()) {
+    $addresses['shipping'] = [__('Shipping Address'), $order->getShippingAddress()];
+}
+if ($block->allows('allow_billing_address')) {
+    $addresses['billing'] = [__('Billing Address'), $order->getBillingAddress()];
+}
+$labels = [
+    'firstname' => __('First Name'), 'lastname' => __('Last Name'), 'company' => __('Company'),
+    'city' => __('City'), 'postcode' => __('Zip/Postal Code'), 'telephone' => __('Phone Number'),
+];
+$required = '<span class="text-red-600" aria-hidden="true">*</span>';
+$sectionTitle = 'text-lg font-semibold mb-4';
+$fieldLabel = 'label block mb-1 text-sm font-medium';
+?>
+<div id="m2e-oe-edit" class="m2e-oe-edit">
+    <div class="flex flex-wrap items-center gap-3 mb-6 px-4 py-3 rounded-md border-l-4 border-primary bg-white shadow-sm"
+         role="timer" aria-live="polite">
+        <span><?= $escaper->escapeHtml(__('Time left to edit this order:')) ?></span>
+        <strong class="m2e-oe-countdown text-2xl tabular-nums">--:--</strong>
+    </div>
+
+    <form class="m2e-oe-form" onsubmit="return false;">
+        <div class="card mb-6 m2e-oe-block">
+            <h2 class="<?= /* @noEscape */ $sectionTitle ?>"><?= $escaper->escapeHtml(__('Items')) ?></h2>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left m2e-oe-items">
+                    <thead class="text-sm border-b">
+                    <tr>
+                        <th scope="col" class="p-1 sm:p-2"><?= $escaper->escapeHtml(__('Product')) ?></th>
+                        <th scope="col" class="px-1 py-2 sm:p-2 hidden sm:table-cell"><?= $escaper->escapeHtml(__('Price')) ?></th>
+                        <th scope="col" class="px-1 py-2 sm:p-2"><?= $escaper->escapeHtml(__('Qty')) ?></th>
+                        <th scope="col" class="px-1 py-2 sm:p-2 text-right"><?= $escaper->escapeHtml(__('Subtotal')) ?></th>
+                        <th scope="col" class="px-1 py-2 sm:p-2"><span class="sr-only"><?= $escaper->escapeHtml(__('Remove')) ?></span></th>
+                    </tr>
+                    </thead>
+                    <tbody class="m2e-oe-item-rows">
+                    <?php foreach ($order->getAllVisibleItems() as $item): ?>
+                        <?php $name = 'items[i' . (int) $item->getId() . ']';
+                        $processed = $block->isProcessed($item); ?>
+                        <tr class="m2e-oe-item-row border-b align-top" data-item-id="<?= (int) $item->getId() ?>">
+                            <td class="px-1 py-2 sm:p-2 sm:min-w-40">
+                                <input type="hidden" name="<?= $escaper->escapeHtmlAttr($name) ?>[order_item_id]"
+                                       value="<?= (int) $item->getId() ?>"/>
+                                <strong><?= $escaper->escapeHtml($item->getName()) ?></strong>
+                                <div class="text-sm text-gray-500 m2e-oe-sku">
+                                    <?= $escaper->escapeHtml(__('SKU: %1', $item->getSku())) ?>
+                                </div>
+                                <?php foreach ($block->getItemOptions($item) as $line): ?>
+                                    <div class="text-sm text-gray-500 m2e-oe-option-line"><?= $escaper->escapeHtml($line) ?></div>
+                                <?php endforeach; ?>
+                            </td>
+                            <td class="px-1 py-2 sm:p-2 whitespace-nowrap hidden sm:table-cell">
+                                <?= $escaper->escapeHtml($block->formatPrice((float) $item->getPrice())) ?>
+                            </td>
+                            <td class="px-1 py-2 sm:p-2">
+                                <input type="number" class="form-input w-16 sm:w-20 px-1 text-center qty m2e-oe-qty" step="1"
+                                       min="<?= (float) max(1, $item->getQtyInvoiced(), $item->getQtyShipped()) ?>"
+                                       aria-label="<?= $escaper->escapeHtmlAttr(__('Qty of %1', $item->getName())) ?>"
+                                       name="<?= $escaper->escapeHtmlAttr($name) ?>[qty]"
+                                       value="<?= (float) $item->getQtyOrdered() ?>"<?= $canQty ? '' : ' readonly' ?>/>
+                            </td>
+                            <td class="px-1 py-2 sm:p-2 text-right whitespace-nowrap m2e-oe-cell" data-cell="row">
+                                <?= $escaper->escapeHtml($block->formatPrice((float) $item->getRowTotal())) ?>
+                            </td>
+                            <td class="px-1 py-2 sm:p-2">
+                                <?php if ($canRemove && !$processed): ?>
+                                    <label class="inline-flex items-center gap-2 text-sm m2e-oe-remove-label">
+                                        <input type="checkbox" class="m2e-oe-remove"
+                                               name="<?= $escaper->escapeHtmlAttr($name) ?>[remove]" value="1"/>
+                                        <span class="sr-only sm:not-sr-only"><?= $escaper->escapeHtml(__('Remove')) ?></span>
+                                    </label>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+            <?php if ($block->allows('allow_add')): ?>
+                <div class="mt-6 m2e-oe-add">
+                    <label class="<?= /* @noEscape */ $fieldLabel ?>" for="m2e-oe-product-search">
+                        <?= $escaper->escapeHtml(__('Add a product')) ?>
+                    </label>
+                    <input id="m2e-oe-product-search" class="form-input w-full max-w-xl m2e-oe-product-search"
+                           type="search" autocomplete="off"
+                           placeholder="<?= $escaper->escapeHtmlAttr(__('Search by name or SKU')) ?>"/>
+                    <ul class="max-w-xl mt-2 divide-y m2e-oe-product-results" aria-live="polite"></ul>
+                </div>
+            <?php endif; ?>
+            <?php if ($block->allows('allow_coupon')): ?>
+                <div class="mt-6 m2e-oe-coupon">
+                    <label class="<?= /* @noEscape */ $fieldLabel ?>" for="m2e-oe-coupon">
+                        <?= $escaper->escapeHtml(__('Discount Code')) ?>
+                    </label>
+                    <input id="m2e-oe-coupon" class="form-input w-full max-w-xs" type="text" name="coupon"
+                           value="<?= $escaper->escapeHtmlAttr($order->getCouponCode()) ?>"/>
+                </div>
+            <?php endif; ?>
+        </div>
+
+        <?php if ($addresses): ?>
+            <div class="grid gap-6 mb-6 <?= count($addresses) > 1 ? 'lg:grid-cols-2' : '' ?>">
+                <?php foreach ($addresses as $type => [$title, $address]): ?>
+                    <?php $key = $type . '_address';
+                    $id = 'm2e-oe-' . $type . '-'; ?>
+                    <fieldset class="card mt-0 m2e-oe-block m2e-oe-address" data-type="<?= $escaper->escapeHtmlAttr($type) ?>">
+                        <legend class="sr-only"><?= $escaper->escapeHtml($title) ?></legend>
+                        <h2 class="<?= /* @noEscape */ $sectionTitle ?>" aria-hidden="true"><?= $escaper->escapeHtml($title) ?></h2>
+                        <div class="grid gap-4 sm:grid-cols-2">
+                            <?php foreach (['firstname', 'lastname', 'company'] as $field): ?>
+                                <div class="<?= $field === 'company' ? 'sm:col-span-2' : '' ?>">
+                                    <label class="<?= /* @noEscape */ $fieldLabel ?>"
+                                           for="<?= $escaper->escapeHtmlAttr($id . $field) ?>">
+                                        <?= $escaper->escapeHtml($labels[$field]) ?>
+                                        <?= /* @noEscape */ $field !== 'company' ? $required : '' ?>
+                                    </label>
+                                    <input id="<?= $escaper->escapeHtmlAttr($id . $field) ?>" class="form-input w-full"
+                                           type="text" name="<?= $escaper->escapeHtmlAttr($key . '[' . $field . ']') ?>"
+                                           value="<?= $escaper->escapeHtmlAttr($address->getData($field)) ?>"/>
+                                </div>
+                            <?php endforeach; ?>
+                            <div class="sm:col-span-2">
+                                <label class="<?= /* @noEscape */ $fieldLabel ?>"
+                                       for="<?= $escaper->escapeHtmlAttr($id . 'street-0') ?>">
+                                    <?= $escaper->escapeHtml(__('Street Address')) ?> <?= /* @noEscape */ $required ?>
+                                </label>
+                                <div class="grid gap-2">
+                                    <?php foreach ($block->getStreetLines($address) as $index => $line): ?>
+                                        <input id="<?= $escaper->escapeHtmlAttr($id . 'street-' . $index) ?>"
+                                               class="form-input w-full m2e-oe-street" type="text"
+                                               name="<?= $escaper->escapeHtmlAttr($key) ?>[street][]"
+                                               value="<?= $escaper->escapeHtmlAttr($line) ?>"
+                                               aria-label="<?= $escaper->escapeHtmlAttr(__('Street Address Line %1', $index + 1)) ?>"/>
+                                    <?php endforeach; ?>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="<?= /* @noEscape */ $fieldLabel ?>"
+                                       for="<?= $escaper->escapeHtmlAttr($id . 'country') ?>">
+                                    <?= $escaper->escapeHtml(__('Country')) ?> <?= /* @noEscape */ $required ?>
+                                </label>
+                                <select id="<?= $escaper->escapeHtmlAttr($id . 'country') ?>"
+                                        class="form-select w-full m2e-oe-country"
+                                        name="<?= $escaper->escapeHtmlAttr($key) ?>[country_id]">
+                                    <?php foreach ($block->getCountryOptions() as $option): ?>
+                                        <option value="<?= $escaper->escapeHtmlAttr($option['value']) ?>"
+                                            <?= $option['value'] === $address->getCountryId() ? ' selected' : '' ?>>
+                                            <?= $escaper->escapeHtml($option['label']) ?>
+                                        </option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="<?= /* @noEscape */ $fieldLabel ?>"
+                                       for="<?= $escaper->escapeHtmlAttr($id . 'region') ?>">
+                                    <?= $escaper->escapeHtml(__('State/Province')) ?>
+                                </label>
+                                <select id="<?= $escaper->escapeHtmlAttr($id . 'region') ?>"
+                                        class="form-select w-full m2e-oe-region-id"
+                                        name="<?= $escaper->escapeHtmlAttr($key) ?>[region_id]"
+                                        data-value="<?= (int) $address->getRegionId() ?>"></select>
+                                <input class="form-input w-full m2e-oe-region" type="text"
+                                       name="<?= $escaper->escapeHtmlAttr($key) ?>[region]"
+                                       value="<?= $escaper->escapeHtmlAttr($address->getRegion()) ?>"
+                                       aria-label="<?= $escaper->escapeHtmlAttr(__('State/Province')) ?>"/>
+                            </div>
+                            <?php foreach (['city', 'postcode', 'telephone'] as $field): ?>
+                                <div>
+                                    <label class="<?= /* @noEscape */ $fieldLabel ?>"
+                                           for="<?= $escaper->escapeHtmlAttr($id . $field) ?>">
+                                        <?= $escaper->escapeHtml($labels[$field]) ?> <?= /* @noEscape */ $required ?>
+                                    </label>
+                                    <input id="<?= $escaper->escapeHtmlAttr($id . $field) ?>" class="form-input w-full"
+                                           type="<?= $field === 'telephone' ? 'tel' : 'text' ?>"
+                                           name="<?= $escaper->escapeHtmlAttr($key . '[' . $field . ']') ?>"
+                                           value="<?= $escaper->escapeHtmlAttr($address->getData($field)) ?>"/>
+                                </div>
+                            <?php endforeach; ?>
+                        </div>
+                    </fieldset>
+                <?php endforeach; ?>
+            </div>
+        <?php endif; ?>
+
+        <?php if ($block->allows('allow_contact')): ?>
+            <fieldset class="card mt-0 mb-6 m2e-oe-block">
+                <legend class="sr-only"><?= $escaper->escapeHtml(__('Your Name on the Order')) ?></legend>
+                <h2 class="<?= /* @noEscape */ $sectionTitle ?>" aria-hidden="true">
+                    <?= $escaper->escapeHtml(__('Your Name on the Order')) ?>
+                </h2>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <div>
+                        <label class="<?= /* @noEscape */ $fieldLabel ?>" for="m2e-oe-account-firstname">
+                            <?= $escaper->escapeHtml(__('First Name')) ?> <?= /* @noEscape */ $required ?>
+                        </label>
+                        <input id="m2e-oe-account-firstname" class="form-input w-full" type="text" name="account[firstname]"
+                               value="<?= $escaper->escapeHtmlAttr($order->getCustomerFirstname()) ?>"/>
+                    </div>
+                    <div>
+                        <label class="<?= /* @noEscape */ $fieldLabel ?>" for="m2e-oe-account-lastname">
+                            <?= $escaper->escapeHtml(__('Last Name')) ?> <?= /* @noEscape */ $required ?>
+                        </label>
+                        <input id="m2e-oe-account-lastname" class="form-input w-full" type="text" name="account[lastname]"
+                               value="<?= $escaper->escapeHtmlAttr($order->getCustomerLastname()) ?>"/>
+                    </div>
+                </div>
+            </fieldset>
+        <?php endif; ?>
+
+        <div class="grid gap-6 mb-6 lg:grid-cols-2">
+            <?php if ($block->allows('allow_shipping_method') && !$order->getIsVirtual()): ?>
+                <fieldset class="card mt-0 m2e-oe-block">
+                    <legend class="sr-only"><?= $escaper->escapeHtml(__('Shipping Method')) ?></legend>
+                    <h2 class="<?= /* @noEscape */ $sectionTitle ?>" aria-hidden="true">
+                        <?= $escaper->escapeHtml(__('Shipping Method')) ?>
+                    </h2>
+                    <div class="grid gap-2 m2e-oe-rates"
+                         data-current="<?= $escaper->escapeHtmlAttr($order->getShippingMethod()) ?>">
+                        <p><?= $escaper->escapeHtml($order->getShippingDescription()) ?></p>
+                    </div>
+                </fieldset>
+            <?php endif; ?>
+
+            <?php if ($block->canChangePayment()): ?>
+                <fieldset class="card mt-0 m2e-oe-block">
+                    <legend class="sr-only"><?= $escaper->escapeHtml(__('Payment Method')) ?></legend>
+                    <h2 class="<?= /* @noEscape */ $sectionTitle ?>" aria-hidden="true">
+                        <?= $escaper->escapeHtml(__('Payment Method')) ?>
+                    </h2>
+                    <?php $current = (string) $order->getPayment()->getMethod(); ?>
+                    <div class="grid gap-2">
+                        <?php foreach ($block->getPaymentMethods() as $code => $title): ?>
+                            <label class="inline-flex items-center gap-2" for="m2e-oe-pm-<?= $escaper->escapeHtmlAttr($code) ?>">
+                                <input type="radio" id="m2e-oe-pm-<?= $escaper->escapeHtmlAttr($code) ?>"
+                                       name="payment[method]" value="<?= $escaper->escapeHtmlAttr($code) ?>"
+                                    <?= $code === $current ? ' checked' : '' ?>/>
+                                <span><?= $escaper->escapeHtml($title) ?></span>
+                            </label>
+                            <?php if ($code === 'purchaseorder'): ?>
+                                <div class="ml-6 m2e-oe-payment-extra" data-method="purchaseorder">
+                                    <label class="<?= /* @noEscape */ $fieldLabel ?>" for="m2e-oe-po">
+                                        <?= $escaper->escapeHtml(__('Purchase Order Number')) ?>
+                                    </label>
+                                    <input id="m2e-oe-po" class="form-input w-full max-w-xs" type="text"
+                                           name="payment[po_number]"
+                                           value="<?= $escaper->escapeHtmlAttr($order->getPayment()->getPoNumber()) ?>"/>
+                                </div>
+                            <?php endif; ?>
+                        <?php endforeach; ?>
+                    </div>
+                </fieldset>
+            <?php endif; ?>
+        </div>
+
+        <?php if ($block->allows('allow_comment')): ?>
+            <div class="card mb-6 m2e-oe-block">
+                <h2 class="<?= /* @noEscape */ $sectionTitle ?>">
+                    <label for="m2e-oe-comment"><?= $escaper->escapeHtml(__('Special Instructions')) ?></label>
+                </h2>
+                <textarea id="m2e-oe-comment" class="form-textarea form-input w-full" name="comment" rows="3"
+                          maxlength="1000"></textarea>
+            </div>
+        <?php endif; ?>
+
+        <div class="card mb-6 m2e-oe-block m2e-oe-summary">
+            <h2 class="<?= /* @noEscape */ $sectionTitle ?>"><?= $escaper->escapeHtml(__('New Order Total')) ?></h2>
+            <div class="m2e-oe-preview" aria-live="polite"></div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <button type="button" class="btn btn-secondary m2e-oe-cancel">
+                <?= $escaper->escapeHtml(__('Cancel Editing')) ?>
+            </button>
+            <button type="button" class="btn btn-primary m2e-oe-save disabled:opacity-50 disabled:cursor-not-allowed">
+                <?= $escaper->escapeHtml(__('Save Changes')) ?>
+            </button>
+        </div>
+    </form>
+
+    <template class="m2e-oe-new-row-template">
+        <tr class="m2e-oe-item-row m2e-oe-new-row border-b align-top">
+            <td class="px-1 py-2 sm:p-2 sm:min-w-40">
+                <input type="hidden" name="items[__KEY__][product_id]" value="__PRODUCT_ID__"/>
+                <strong class="m2e-oe-new-name"></strong>
+                <span class="ml-1 px-1.5 rounded bg-green-100 text-xs m2e-oe-new-badge"><?= $escaper->escapeHtml(__('New')) ?></span>
+                <div class="text-sm text-gray-500 m2e-oe-sku"></div>
+                <div class="m2e-oe-options-holder"></div>
+            </td>
+            <td class="px-1 py-2 sm:p-2 whitespace-nowrap hidden sm:table-cell m2e-oe-new-price"></td>
+            <td class="px-1 py-2 sm:p-2">
+                <input type="number" class="form-input w-16 sm:w-20 px-1 text-center qty m2e-oe-qty" min="1" step="1"
+                       name="items[__KEY__][qty]" value="1"
+                       aria-label="<?= $escaper->escapeHtmlAttr(__('Quantity')) ?>"/>
+            </td>
+            <td class="px-1 py-2 sm:p-2 text-right whitespace-nowrap m2e-oe-cell" data-cell="row">—</td>
+            <td class="px-1 py-2 sm:p-2">
+                <button type="button" class="text-sm underline m2e-oe-remove-new"><?= $escaper->escapeHtml(__('Remove')) ?></button>
+            </td>
+        </tr>
+    </template>
+
+    <dialog class="m2e-oe-dialog w-full max-w-md p-6 rounded-lg shadow-xl backdrop:bg-black/50"
+            aria-labelledby="m2e-oe-dialog-title">
+        <h2 id="m2e-oe-dialog-title" class="text-lg font-semibold mb-2 m2e-oe-dialog-title"></h2>
+        <p class="mb-6 m2e-oe-dialog-text"></p>
+        <div class="flex flex-wrap justify-end gap-3 m2e-oe-dialog-buttons"></div>
+    </dialog>
+</div>
+<script>
+    (() => {
+        'use strict';
+
+        const root = document.getElementById('m2e-oe-edit');
+        if (!root) {
+            return;
+        }
+        const options = <?= /* @noEscape */ $block->getJsConfig() ?>;
+        const t = {
+            almostUp: '<?= $escaper->escapeJs(__('Your editing time is almost up')) ?>',
+            moreTime: '<?= $escaper->escapeJs(__('Do you need more time to finish your changes?')) ?>',
+            exit: '<?= $escaper->escapeJs(__('Exit Without Saving')) ?>',
+            extend: '<?= $escaper->escapeJs(__('Extend Time')) ?>',
+            saveNow: '<?= $escaper->escapeJs(__('Save your changes now, or they will be lost.')) ?>',
+            ok: '<?= $escaper->escapeJs(__('OK')) ?>',
+            calculating: '<?= $escaper->escapeJs(__('Calculating…')) ?>',
+            notCalculated: '<?= $escaper->escapeJs(__('The new total could not be calculated.')) ?>',
+            difference: '<?= $escaper->escapeJs(__('Difference from your original order: %1')) ?>',
+            refund: '<?= $escaper->escapeJs(__('A refund of %1 will be processed after you save.')) ?>',
+            due: '<?= $escaper->escapeJs(__('An additional %1 will be due after you save.')) ?>',
+            noRates: '<?= $escaper->escapeJs(__('No other shipping methods are available for this order.')) ?>',
+            selectRegion: '<?= $escaper->escapeJs(__('Please select a region, state or province.')) ?>',
+            noProducts: '<?= $escaper->escapeJs(__('No products found.')) ?>',
+            add: '<?= $escaper->escapeJs(__('Add')) ?>',
+            sku: '<?= $escaper->escapeJs(__('SKU: %1')) ?>',
+            chooseOptions: '<?= $escaper->escapeJs(__('Please choose all required product options.')) ?>',
+            error: '<?= $escaper->escapeJs(__('Something went wrong. Please try again.')) ?>'
+        };
+        const form = root.querySelector('.m2e-oe-form');
+        const saveButton = root.querySelector('.m2e-oe-save');
+        const dialog = root.querySelector('.m2e-oe-dialog');
+        const state = {
+            endsAt: Date.now() + options.secondsLeft * 1000,
+            extensionsLeft: options.extensionsLeft,
+            warned: false,
+            blocked: false,
+            counter: 0,
+            previewTimer: null,
+            searchTimer: null,
+            timer: null,
+            previewRequest: 0
+        };
+
+        const el = (tag, className, text) => {
+            const node = document.createElement(tag);
+            if (className) {
+                node.className = className;
+            }
+            if (text !== undefined) {
+                node.textContent = text;
+            }
+            return node;
+        };
+        const message = (type, text) => {
+            const styles = {
+                error: 'border-red-300 bg-red-50 text-red-800',
+                warning: 'border-amber-300 bg-amber-50 text-amber-900',
+                info: 'border-blue-300 bg-blue-50 text-blue-900'
+            };
+            return el('div', 'message ' + type + ' mt-3 px-3 py-2 rounded-md border text-sm ' + styles[type], text);
+        };
+        const clock = (seconds) => Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+
+        const post = (url, data) => {
+            const body = new URLSearchParams(Object.assign({form_key: hyva.getFormKey()}, data));
+            return fetch(url, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/x-www-form-urlencoded', 'X-Requested-With': 'XMLHttpRequest'},
+                body
+            }).then((response) => {
+                if (!response.ok) {
+                    throw new Error(String(response.status));
+                }
+                return response.json();
+            });
+        };
+        const get = (url, params) => {
+            const target = new URL(url, window.location.href);
+            Object.keys(params).forEach((key) => target.searchParams.set(key, params[key]));
+            return fetch(target, {headers: {'X-Requested-With': 'XMLHttpRequest'}}).then((response) => response.json());
+        };
+
+        /**
+         * Native dialog in place of Magento_Ui confirm / alert
+         */
+        const showDialog = (title, text, buttons) => {
+            dialog.querySelector('.m2e-oe-dialog-title').textContent = title || '';
+            dialog.querySelector('.m2e-oe-dialog-text').textContent = text || '';
+            const box = dialog.querySelector('.m2e-oe-dialog-buttons');
+            box.replaceChildren();
+            (buttons || [{text: t.ok, primary: true}]).forEach((button) => {
+                const node = el('button', 'btn ' + (button.primary ? 'btn-primary' : 'btn-secondary'), button.text);
+                node.type = 'button';
+                node.addEventListener('click', () => {
+                    dialog.close();
+                    if (button.click) {
+                        button.click();
+                    }
+                });
+                box.appendChild(node);
+            });
+            if (!dialog.open) {
+                dialog.showModal();
+            }
+        };
+
+        /**
+         * Form fields as the nested object the base controllers expect
+         */
+        const payload = () => {
+            root.querySelectorAll('.m2e-oe-new-row').forEach((row, i) => {
+                row.querySelectorAll('[name]').forEach((field) => {
+                    field.name = field.name.replace(/^items\[[^\]]+\]/, 'items[n' + i + ']');
+                });
+            });
+            const result = {};
+            new FormData(form).forEach((value, name) => {
+                const parts = name.replace(/\]/g, '').split('[');
+                let node = result;
+                parts.forEach((part, i) => {
+                    if (i === parts.length - 1) {
+                        if (part === '') {
+                            node.push(value);
+                        } else {
+                            node[part] = value;
+                        }
+                    } else {
+                        node[part] = node[part] || (parts[i + 1] === '' ? [] : {});
+                        node = node[part];
+                    }
+                });
+            });
+            return result;
+        };
+
+        const leave = (expired) => {
+            clearInterval(state.timer);
+            post(options.urls.cancel, {expired: expired ? 1 : 0, isAjax: 1})
+                .then((response) => {
+                    window.location.href = response && response.redirect ? response.redirect : options.urls.view;
+                })
+                .catch(() => {
+                    window.location.href = options.urls.view;
+                });
+        };
+
+        const extend = () => {
+            post(options.urls.extend, {}).then((response) => {
+                if (response.success) {
+                    state.endsAt = Date.now() + response.seconds_left * 1000;
+                    state.warned = false;
+                    if (state.extensionsLeft > 0) {
+                        state.extensionsLeft--;
+                    }
+                } else {
+                    showDialog('', response.message);
+                }
+            }).catch(() => showDialog('', t.error));
+        };
+
+        const tick = () => {
+            const left = Math.max(0, Math.round((state.endsAt - Date.now()) / 1000));
+            const canExtend = options.allowExtend && state.extensionsLeft !== 0;
+            const countdown = root.querySelector('.m2e-oe-countdown');
+            countdown.textContent = clock(left);
+            countdown.classList.toggle('text-red-600', left <= options.warningSeconds);
+            if (left <= 0) {
+                leave(true);
+                return;
+            }
+            if (!state.warned && options.warningSeconds > 0 && left <= options.warningSeconds) {
+                state.warned = true;
+                if (canExtend) {
+                    showDialog(t.almostUp, t.moreTime, [
+                        {text: t.exit, click: () => leave(false)},
+                        {text: t.extend, primary: true, click: extend}
+                    ]);
+                } else {
+                    showDialog(t.almostUp, t.saveNow);
+                }
+            }
+        };
+
+        const renderRates = (response) => {
+            const box = root.querySelector('.m2e-oe-rates');
+            if (!box) {
+                return;
+            }
+            const checked = box.querySelector('input:checked');
+            const current = checked ? checked.value : box.dataset.current;
+            const rates = response.rates || [];
+            if (!rates.length) {
+                box.replaceChildren(el('p', '', t.noRates));
+                return;
+            }
+            const label = (rate) => rate.carrier + ' - ' + rate.method + ': ' + rate.price_formatted;
+            if (box.querySelectorAll('input[type=radio]').length === rates.length) {
+                rates.forEach((rate, index) => {
+                    const span = box.querySelector('label[for="m2e-oe-rate-' + index + '"] span');
+                    if (span) {
+                        span.textContent = label(rate);
+                    }
+                });
+                return;
+            }
+            box.replaceChildren();
+            rates.forEach((rate, index) => {
+                const id = 'm2e-oe-rate-' + index;
+                const wrapper = el('label', 'inline-flex items-center gap-2');
+                const input = el('input');
+                wrapper.htmlFor = id;
+                input.type = 'radio';
+                input.id = id;
+                input.name = 'shipping[method]';
+                input.value = rate.code;
+                input.checked = rate.code === current;
+                wrapper.append(input, el('span', '', label(rate)));
+                box.appendChild(wrapper);
+            });
+        };
+
+        const render = (response) => {
+            const target = root.querySelector('.m2e-oe-preview');
+            if (!response.success) {
+                state.blocked = true;
+                target.replaceChildren(message('error', response.message));
+                saveButton.disabled = true;
+                return;
+            }
+            const table = el('table', 'w-full max-w-md text-sm m2e-oe-totals');
+            (response.totals || []).forEach((row) => {
+                const tr = el('tr', row.strong ? 'font-bold text-base' : '');
+                const th = el('th', 'py-1 text-left font-normal', row.label);
+                th.scope = 'row';
+                if (row.strong) {
+                    th.className = 'py-1 text-left';
+                }
+                tr.append(th, el('td', 'py-1 text-right', row.value));
+                table.appendChild(tr);
+            });
+            const messages = el('div');
+            if (Math.abs(response.difference) >= 0.005) {
+                messages.appendChild(el('p', 'mt-3 font-semibold m2e-oe-difference',
+                    t.difference.replace('%1', response.difference_formatted)));
+            }
+            if (response.refund_due > 0) {
+                messages.appendChild(message('info', t.refund.replace('%1', response.refund_due_formatted)));
+            }
+            if (response.amount_due > 0 && !response.blocked) {
+                messages.appendChild(message('warning', t.due.replace('%1', response.amount_due_formatted)));
+            }
+            (response.warnings || []).forEach((text) => messages.appendChild(message('warning', text)));
+            (response.errors || []).forEach((text) => messages.appendChild(message('error', text)));
+            if (response.blocked) {
+                const blocked = message('error', response.blocked);
+                blocked.classList.add('m2e-oe-blocked');
+                messages.appendChild(blocked);
+            }
+            state.blocked = !!response.blocked || (response.errors || []).length > 0;
+            saveButton.disabled = state.blocked;
+            target.replaceChildren(table, messages);
+
+            const newRows = root.querySelectorAll('.m2e-oe-new-row');
+            let newIndex = 0;
+            (response.lines || []).forEach((line) => {
+                const row = line.order_item_id
+                    ? root.querySelector('.m2e-oe-item-row[data-item-id="' + line.order_item_id + '"]')
+                    : newRows[newIndex++];
+                const cell = row && row.querySelector('[data-cell="row"]');
+                if (cell) {
+                    cell.textContent = line.row_total;
+                }
+            });
+            renderRates(response);
+        };
+
+        const preview = () => {
+            const target = root.querySelector('.m2e-oe-preview');
+            const request = ++state.previewRequest;
+            target.replaceChildren(el('p', 'text-gray-500', t.calculating));
+            post(options.urls.preview, {payload: JSON.stringify(payload())})
+                .then((response) => {
+                    if (request === state.previewRequest) {
+                        render(response);
+                    }
+                })
+                .catch(() => {
+                    if (request === state.previewRequest) {
+                        target.replaceChildren(message('error', t.notCalculated));
+                    }
+                });
+        };
+        const schedulePreview = () => {
+            clearTimeout(state.previewTimer);
+            state.previewTimer = setTimeout(preview, 500);
+        };
+
+        const updateRegions = (box) => {
+            const country = box.querySelector('.m2e-oe-country').value;
+            const select = box.querySelector('.m2e-oe-region-id');
+            const text = box.querySelector('.m2e-oe-region');
+            const regions = options.regions[country];
+            const current = String(select.dataset.value || select.value || '');
+            select.replaceChildren();
+            if (regions && Object.keys(regions).length) {
+                const placeholder = el('option', '', t.selectRegion);
+                placeholder.value = '';
+                select.appendChild(placeholder);
+                Object.keys(regions).forEach((id) => {
+                    const option = el('option', '', regions[id].name);
+                    option.value = id;
+                    option.selected = String(id) === current;
+                    select.appendChild(option);
+                });
+                select.hidden = false;
+                select.disabled = false;
+                text.hidden = true;
+                text.disabled = true;
+            } else {
+                select.hidden = true;
+                select.disabled = true;
+                text.hidden = false;
+                text.disabled = false;
+            }
+        };
+
+        const togglePaymentExtra = () => {
+            const checked = root.querySelector('[name="payment[method]"]:checked');
+            const method = checked ? checked.value : '';
+            root.querySelectorAll('.m2e-oe-payment-extra').forEach((extra) => {
+                const active = extra.dataset.method === method;
+                extra.hidden = !active;
+                extra.querySelectorAll('input').forEach((input) => {
+                    input.disabled = !active;
+                });
+            });
+        };
+
+        const addProduct = (product) => {
+            const key = 'n' + state.counter++;
+            const template = root.querySelector('.m2e-oe-new-row-template');
+            const holder = document.createElement('tbody');
+            holder.innerHTML = template.innerHTML.trim()
+                .replace(/__KEY__/g, key).replace(/__PRODUCT_ID__/g, String(parseInt(product.id, 10)));
+            const row = holder.firstElementChild;
+            row.querySelector('.m2e-oe-new-name').textContent = product.name;
+            row.querySelector('.m2e-oe-sku').textContent = t.sku.replace('%1', product.sku);
+            row.querySelector('.m2e-oe-new-price').textContent = product.price;
+            root.querySelector('.m2e-oe-item-rows').appendChild(row);
+            root.querySelector('.m2e-oe-product-results').replaceChildren();
+            root.querySelector('.m2e-oe-product-search').value = '';
+            if (product.needs_options) {
+                get(options.urls.productOptions, {product_id: product.id}).then((response) => {
+                    const target = row.querySelector('.m2e-oe-options-holder');
+                    if (response.success) {
+                        // Markup rendered by the base module's product_options.phtml (escaped server-side)
+                        target.innerHTML = response.html.replace(/__PREFIX__/g, 'items[' + key + ']');
+                    } else {
+                        target.replaceChildren(message('error', response.message));
+                    }
+                    schedulePreview();
+                });
+            } else {
+                schedulePreview();
+            }
+        };
+
+        const search = (input) => {
+            const list = root.querySelector('.m2e-oe-product-results');
+            const query = input.value.trim();
+            if (query.length < 2) {
+                list.replaceChildren();
+                return;
+            }
+            get(options.urls.productSearch, {q: query}).then((response) => {
+                list.replaceChildren();
+                if (!response.products || !response.products.length) {
+                    list.appendChild(el('li', 'py-2 text-gray-500', t.noProducts));
+                    return;
+                }
+                response.products.forEach((product) => {
+                    const li = el('li', 'flex items-center justify-between gap-3 py-2');
+                    const button = el('button', 'btn btn-secondary py-1 m2e-oe-add-product', t.add);
+                    button.type = 'button';
+                    button.addEventListener('click', () => addProduct(product));
+                    li.append(el('span', '', product.name + ' — ' + product.price), button);
+                    list.appendChild(li);
+                });
+            });
+        };
+
+        const save = () => {
+            const missing = Array.from(root.querySelectorAll('.m2e-oe-options [data-required="1"]'))
+                .some((field) => !field.value);
+            if (missing) {
+                showDialog('', t.chooseOptions);
+                return;
+            }
+            if (state.blocked) {
+                return;
+            }
+            saveButton.disabled = true;
+            post(options.urls.save, {payload: JSON.stringify(payload())})
+                .then((response) => {
+                    if (response.success) {
+                        clearInterval(state.timer);
+                        window.location.href = response.redirect;
+                    } else {
+                        saveButton.disabled = state.blocked;
+                        showDialog('', response.message);
+                    }
+                })
+                .catch(() => {
+                    saveButton.disabled = state.blocked;
+                    showDialog('', t.error);
+                });
+        };
+
+        root.addEventListener('change', (event) => {
+            const target = event.target;
+            if (target.matches('.m2e-oe-country')) {
+                updateRegions(target.closest('.m2e-oe-address'));
+            }
+            if (target.matches('[name="payment[method]"]')) {
+                togglePaymentExtra();
+            }
+            if (target.matches('.m2e-oe-remove')) {
+                target.closest('tr').classList.toggle('m2e-oe-row-removed', target.checked);
+            }
+            if (!target.matches('.m2e-oe-product-search')) {
+                schedulePreview();
+            }
+        });
+        root.addEventListener('input', (event) => {
+            if (event.target.matches('.m2e-oe-qty')) {
+                schedulePreview();
+            }
+            if (event.target.matches('.m2e-oe-product-search')) {
+                clearTimeout(state.searchTimer);
+                state.searchTimer = setTimeout(() => search(event.target), 350);
+            }
+        });
+        root.addEventListener('click', (event) => {
+            const button = event.target.closest('button');
+            if (!button || !root.contains(button)) {
+                return;
+            }
+            if (button.matches('.m2e-oe-remove-new')) {
+                button.closest('tr').remove();
+                schedulePreview();
+            } else if (button.matches('.m2e-oe-save')) {
+                save();
+            } else if (button.matches('.m2e-oe-cancel')) {
+                leave(false);
+            }
+        });
+
+        root.querySelectorAll('.m2e-oe-address').forEach(updateRegions);
+        togglePaymentExtra();
+        tick();
+        state.timer = setInterval(tick, 1000);
+        preview();
+    })();
+</script>
+<?php $hyvaCsp->registerInlineScript() ?>
